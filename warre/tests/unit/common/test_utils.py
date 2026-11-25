@@ -51,3 +51,32 @@ class TestUtcnow(base.TestCase):
     @freeze_time("2021-01-27 10:30:00+10:00")
     def test_utcnow_is_utc(self):
         self.assertEqual(datetime.datetime(2021, 1, 27, 0, 30), utils.utcnow())
+
+
+class TestIsValidEndTime(base.TestCase):
+    def test_valid(self):
+        self.assertTrue(
+            utils.is_valid_end_time(datetime.datetime(2030, 1, 1, 23, 59))
+        )
+
+    def test_invalid(self):
+        for timestamp in (
+            datetime.datetime(2030, 1, 1),
+            datetime.datetime(2030, 1, 1, 13, 59),
+            datetime.datetime(2030, 1, 1, 23, 58),
+            datetime.datetime(2030, 1, 1, 23, 59, 30),
+        ):
+            self.assertFalse(utils.is_valid_end_time(timestamp))
+
+    def test_local_time_normalised(self):
+        tz = datetime.timezone(datetime.timedelta(hours=10))
+        # 09:59 at UTC+10 is 23:59 UTC on the day before.
+        timestamp = datetime.datetime(2030, 1, 2, 9, 59, tzinfo=tz)
+        self.assertTrue(
+            utils.is_valid_end_time(utils.normalise_time(timestamp))
+        )
+        # 23:59 at UTC+10 is 13:59 UTC.
+        timestamp = datetime.datetime(2030, 1, 1, 23, 59, tzinfo=tz)
+        self.assertFalse(
+            utils.is_valid_end_time(utils.normalise_time(timestamp))
+        )

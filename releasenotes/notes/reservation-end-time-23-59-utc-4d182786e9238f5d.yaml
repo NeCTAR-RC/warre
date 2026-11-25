@@ -1,0 +1,16 @@
+---
+upgrade:
+  - |
+    A reservation must now end at 23:59 UTC. ``POST /v1/reservations/``
+    and ``PATCH /v1/reservations/<id>/`` return HTTP 400 with the
+    message ``Reservation end time must be 23:59 UTC`` for any other
+    end time. The API converts the end time to UTC and removes the
+    seconds before the check, so ``2030-01-02T09:59:00+10:00`` is
+    valid and ``2030-01-01T23:59:00+10:00`` is not. Before this
+    change only the dashboard applied this rule, and clients that
+    called the API directly could set any end time. Update scripts
+    and tools that create or extend reservations with other end
+    times. The rule applies to all callers, including admins.
+    Existing reservations are not changed. A reservation that has a
+    different end time can still be extended, and the new end time
+    must be 23:59 UTC.

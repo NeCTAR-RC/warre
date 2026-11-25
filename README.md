@@ -28,6 +28,11 @@ A flavor can be public or private. A project can be granted access to a private 
 A reservation maps directly to a lease in blazar. It mainly exists so we can do things
 like quotas etc.
 
+A reservation must end at 23:59 UTC. The API converts the end time to UTC
+and removes the seconds, then rejects any other end time with HTTP 400. This
+applies when you create a reservation and when you extend one, and it applies
+to all callers. The start time can be any minute that is not in the past.
+
 #### Reservation States
 
  * PENDING_CREATE - Reservation is pending creation in blazar

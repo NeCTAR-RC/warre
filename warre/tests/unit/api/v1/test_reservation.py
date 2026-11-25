@@ -84,7 +84,7 @@ class TestReservationAPI(base.ApiTestCase):
         data = {
             "flavor_id": self.flavor.id,
             "start": "2020-01-01T00:00:00+00:00",
-            "end": "2020-01-01T01:00:00+00:00",
+            "end": "2020-01-01T23:59:00+00:00",
         }
         response = self.client.post("/v1/reservations/", json=data)
         self.assert200(response)
@@ -93,7 +93,7 @@ class TestReservationAPI(base.ApiTestCase):
             "2020-01-01T00:00:00+00:00", response.get_json().get("start")
         )
         self.assertEqual(
-            "2020-01-01T01:00:00+00:00", response.get_json().get("end")
+            "2020-01-01T23:59:00+00:00", response.get_json().get("end")
         )
 
     @freeze_time("2019-12-01")
@@ -101,7 +101,7 @@ class TestReservationAPI(base.ApiTestCase):
         data = {
             "flavor_id": self.flavor.id,
             "start": "2020-01-01T14:00:00+10:00",
-            "end": "2020-01-01T18:00:00+10:00",
+            "end": "2020-01-02T09:59:00+10:00",
         }
         response = self.client.post("/v1/reservations/", json=data)
         self.assert200(response)
@@ -110,7 +110,7 @@ class TestReservationAPI(base.ApiTestCase):
             "2020-01-01T04:00:00+00:00", response.get_json().get("start")
         )
         self.assertEqual(
-            "2020-01-01T08:00:00+00:00", response.get_json().get("end")
+            "2020-01-01T23:59:00+00:00", response.get_json().get("end")
         )
 
     @freeze_time("2019-12-01")
@@ -119,7 +119,7 @@ class TestReservationAPI(base.ApiTestCase):
         data = {
             "flavor_id": flavor.id,
             "start": "2020-01-01T00:00:00+00:00",
-            "end": "2020-01-01T01:00:00+00:00",
+            "end": "2020-01-01T23:59:00+00:00",
             "instance_count": 2,
         }
         response = self.client.post("/v1/reservations/", json=data)
@@ -133,8 +133,8 @@ class TestReservationAPI(base.ApiTestCase):
         flavor = self.create_flavor(slots=3)
         data = {
             "flavor_id": flavor.id,
-            "start": "2020-01-01T00:00:00+00:00",
-            "end": "2020-01-01T04:00:00+00:00",
+            "start": "2020-01-01T20:00:00+00:00",
+            "end": "2020-01-01T23:59:00+00:00",
             "instance_count": 3,
         }
         response = self.client.post("/v1/reservations/", json=data)
@@ -214,7 +214,7 @@ class TestReservationAPI(base.ApiTestCase):
         data = {
             "flavor_id": self.flavor.id,
             "start": "2030-01-01T11:00:00+00:00",
-            "end": "2030-01-01T14:00:00+00:00",
+            "end": "2030-01-01T23:59:00+00:00",
         }
         response = self.client.post("/v1/reservations/", json=data)
         self.assert400(response)
@@ -228,10 +228,58 @@ class TestReservationAPI(base.ApiTestCase):
         data = {
             "flavor_id": self.flavor.id,
             "start": "2030-01-01T12:00:00+00:00",
-            "end": "2030-01-01T14:00:00+00:00",
+            "end": "2030-01-01T23:59:00+00:00",
         }
         response = self.client.post("/v1/reservations/", json=data)
         self.assert200(response)
+
+    @freeze_time("2019-12-01")
+    def test_create_reservation_invalid_end_time(self):
+        data = {
+            "flavor_id": self.flavor.id,
+            "start": "2020-01-01T00:00:00+00:00",
+            "end": "2020-01-01T01:00:00+00:00",
+        }
+        response = self.client.post("/v1/reservations/", json=data)
+        self.assert400(response)
+        self.assertEqual(
+            "Reservation end time must be 23:59 UTC",
+            response.get_json().get("error_message"),
+        )
+        self.assertEqual(
+            0,
+            db.session.query(models.Reservation)
+            .filter_by(flavor_id=self.flavor.id)
+            .count(),
+        )
+
+    @freeze_time("2019-12-01")
+    def test_create_reservation_invalid_end_time_local_tz(self):
+        # 23:59 in a local time zone is not 23:59 UTC.
+        data = {
+            "flavor_id": self.flavor.id,
+            "start": "2020-01-01T00:00:00+10:00",
+            "end": "2020-01-01T23:59:00+10:00",
+        }
+        response = self.client.post("/v1/reservations/", json=data)
+        self.assert400(response)
+        self.assertEqual(
+            "Reservation end time must be 23:59 UTC",
+            response.get_json().get("error_message"),
+        )
+
+    @freeze_time("2019-12-01")
+    def test_create_reservation_end_time_ignores_seconds(self):
+        data = {
+            "flavor_id": self.flavor.id,
+            "start": "2020-01-01T00:00:00+00:00",
+            "end": "2020-01-01T23:59:59+00:00",
+        }
+        response = self.client.post("/v1/reservations/", json=data)
+        self.assert200(response)
+        self.assertEqual(
+            "2020-01-01T23:59:00+00:00", response.get_json().get("end")
+        )
 
     def test_get_reservation(self):
         reservation = self.create_reservation(
@@ -368,7 +416,7 @@ class TestReservationAPI(base.ApiTestCase):
         )
         reservation.lease_id = "foo"
 
-        data = {"end": "2021-01-03T23:59:00+05:00"}
+        data = {"end": "2021-01-04T04:59:00+05:00"}
         response = self.client.patch(
             f"/v1/reservations/{reservation.id}/", json=data
         )
@@ -378,7 +426,53 @@ class TestReservationAPI(base.ApiTestCase):
             "2021-01-01T00:00:00+00:00", reservation_json.get("start")
         )
         self.assertEqual(
-            "2021-01-03T18:59:00+00:00", reservation_json.get("end")
+            "2021-01-03T23:59:00+00:00", reservation_json.get("end")
+        )
+
+    @mock.patch("warre.common.blazar.BlazarClient")
+    def test_update_reservation_invalid_end_time(self, mock_blazar):
+        reservation = self.create_reservation(
+            status=models.Reservation.ACTIVE,
+            flavor_id=self.flavor.id,
+            start=datetime.datetime(2021, 1, 1, 0, 0),
+            end=datetime.datetime(2021, 1, 2, 23, 59),
+        )
+        reservation.lease_id = "foo"
+
+        data = {"end": "2021-01-03T12:00:00+00:00"}
+        response = self.client.patch(
+            f"/v1/reservations/{reservation.id}/", json=data
+        )
+        self.assert400(response)
+        self.assertEqual(
+            "Failed to extend reservation: "
+            "Reservation end time must be 23:59 UTC",
+            response.get_json().get("error_message"),
+        )
+        mock_blazar.return_value.update_lease.assert_not_called()
+        self.assertEqual(
+            datetime.datetime(2021, 1, 2, 23, 59), reservation.end
+        )
+
+    @mock.patch("warre.common.blazar.BlazarClient")
+    def test_update_reservation_existing_end_time_not_valid(self, mock_blazar):
+        # A reservation created before the end time rule can have a
+        # different end time. It can still be extended to 23:59 UTC.
+        reservation = self.create_reservation(
+            status=models.Reservation.ACTIVE,
+            flavor_id=self.flavor.id,
+            start=datetime.datetime(2021, 1, 1, 14, 0),
+            end=datetime.datetime(2021, 1, 2, 13, 59),
+        )
+        reservation.lease_id = "foo"
+
+        data = {"end": "2021-01-03T23:59:00+00:00"}
+        response = self.client.patch(
+            f"/v1/reservations/{reservation.id}/", json=data
+        )
+        self.assert200(response)
+        self.assertEqual(
+            "2021-01-03T23:59:00+00:00", response.get_json().get("end")
         )
 
     @mock.patch("warre.common.blazar.BlazarClient")
@@ -420,7 +514,7 @@ class TestReservationAPI(base.ApiTestCase):
         data = {
             "flavor_id": self.flavor.id,
             "start": "2020-01-02T00:00:00+00:00",
-            "end": "2020-01-02T01:00:00+00:00",
+            "end": "2020-01-02T23:59:00+00:00",
         }
         response = self.client.post("/v1/reservations/", json=data)
         self.assert400(response)
@@ -446,7 +540,7 @@ class TestAdminReservationAPI(TestReservationAPI):
         data = {
             "flavor_id": self.flavor.id,
             "start": "2020-01-02T00:00:00+00:00",
-            "end": "2020-01-02T01:00:00+00:00",
+            "end": "2020-01-02T23:59:00+00:00",
         }
         response = self.client.post("/v1/reservations/", json=data)
         self.assert200(response)

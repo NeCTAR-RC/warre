@@ -43,7 +43,7 @@ class TestManager(base.TestCase):
         reservation = models.Reservation(
             flavor_id=flavor.id,
             start=datetime(2021, 1, 1),
-            end=datetime(2021, 1, 2),
+            end=datetime(2021, 1, 1, 23, 59),
         )
         mgr = manager.Manager()
         reservation = mgr.create_reservation(self.context, reservation)
@@ -63,13 +63,13 @@ class TestManager(base.TestCase):
         reservation1 = models.Reservation(
             flavor_id=flavor.id,
             start=datetime(2020, 1, 1),
-            end=datetime(2020, 1, 2),
+            end=datetime(2020, 1, 1, 23, 59),
             status=models.Reservation.ALLOCATED,
         )
         reservation2 = models.Reservation(
             flavor_id=flavor.id,
             start=datetime(2020, 1, 2),
-            end=datetime(2020, 1, 3),
+            end=datetime(2020, 1, 2, 23, 59),
             status=models.Reservation.ALLOCATED,
         )
         mgr = manager.Manager()
@@ -79,7 +79,7 @@ class TestManager(base.TestCase):
         reservation3 = models.Reservation(
             flavor_id=flavor.id,
             start=datetime(2020, 1, 1),
-            end=datetime(2020, 1, 3),
+            end=datetime(2020, 1, 2, 23, 59),
         )
         mgr.create_reservation(self.context, reservation3)
         self.assertEqual(base.PROJECT_ID, reservation3.project_id)
@@ -183,7 +183,7 @@ class TestManager(base.TestCase):
         reservation1 = models.Reservation(
             flavor_id=flavor.id,
             start=datetime(2020, 1, 1),
-            end=datetime(2020, 1, 2),
+            end=datetime(2020, 1, 1, 23, 59),
             status=models.Reservation.ALLOCATED,
         )
         mgr = manager.Manager()
@@ -192,7 +192,7 @@ class TestManager(base.TestCase):
         reservation2 = models.Reservation(
             flavor_id=flavor.id,
             start=datetime(2020, 1, 1),
-            end=datetime(2020, 1, 2),
+            end=datetime(2020, 1, 1, 23, 59),
         )
 
         with self.assertRaisesRegex(
@@ -206,7 +206,7 @@ class TestManager(base.TestCase):
         reservation1 = models.Reservation(
             flavor_id=flavor.id,
             start=datetime(2020, 1, 1),
-            end=datetime(2020, 1, 2),
+            end=datetime(2020, 1, 1, 23, 59),
             status=models.Reservation.ALLOCATED,
             instance_count=5,
         )
@@ -216,7 +216,7 @@ class TestManager(base.TestCase):
         reservation2 = models.Reservation(
             flavor_id=flavor.id,
             start=datetime(2020, 1, 1),
-            end=datetime(2020, 1, 2),
+            end=datetime(2020, 1, 1, 23, 59),
         )
 
         with self.assertRaisesRegex(
@@ -281,7 +281,7 @@ class TestManager(base.TestCase):
             end=datetime(2021, 1, 7),
         )
 
-        new_end = datetime(2021, 1, 3)
+        new_end = datetime(2021, 1, 3, 23, 59)
         mgr = manager.Manager()
         reservation = mgr.extend_reservation(
             self.context, reservation, new_end
@@ -306,7 +306,7 @@ class TestManager(base.TestCase):
         )
         reservation.lease_id = "foobar"
 
-        new_end = datetime(2021, 1, 3)
+        new_end = datetime(2021, 1, 3, 23, 59)
         mgr = manager.Manager()
         blazar_client.update_lease.side_effect = Exception
         with self.assertRaisesRegex(
@@ -328,7 +328,7 @@ class TestManager(base.TestCase):
         )
         reservation.lease_id = "foobar"
 
-        new_end = datetime(2021, 1, 3)
+        new_end = datetime(2021, 1, 3, 23, 59)
         mgr = manager.Manager()
         blazar_client.update_lease.side_effect = (
             blazar_exc.BlazarClientException(
@@ -357,7 +357,7 @@ class TestManager(base.TestCase):
         )
         reservation.lease_id = "foobar"
 
-        new_end = datetime(2021, 1, 3)
+        new_end = datetime(2021, 1, 3, 23, 59)
         mgr = manager.Manager()
         blazar_client.update_lease.side_effect = (
             blazar_exc.BlazarClientException("ERROR: boom", code=500)
@@ -393,7 +393,7 @@ class TestManager(base.TestCase):
         )
         reservation.lease_id = "foobar"
 
-        new_end = datetime(2021, 1, 6)
+        new_end = datetime(2021, 1, 6, 23, 59)
         mgr = manager.Manager()
         with self.assertRaisesRegex(
             exceptions.InvalidReservation, "No capacity"
@@ -450,18 +450,63 @@ class TestManager(base.TestCase):
         with self.assertRaisesRegex(
             exceptions.InvalidReservation, "No capacity"
         ):
-            new_end = datetime(2021, 1, 5)
+            new_end = datetime(2021, 1, 5, 23, 59)
             mgr.extend_reservation(self.context, reservation, new_end)
         with self.assertRaisesRegex(
             exceptions.InvalidReservation, "No capacity"
         ):
-            new_end = datetime(2021, 1, 6)
+            new_end = datetime(2021, 1, 6, 23, 59)
             mgr.extend_reservation(self.context, reservation, new_end)
         with self.assertRaisesRegex(
             exceptions.InvalidReservation, "No capacity"
         ):
-            new_end = datetime(2021, 1, 7)
+            new_end = datetime(2021, 1, 7, 23, 59)
             mgr.extend_reservation(self.context, reservation, new_end)
+
+    @freeze_time("2029-12-01")
+    @mock.patch("warre.worker.api.WorkerAPI")
+    def test_create_reservation_invalid_end_time(self, mock_worker):
+        flavor = self.create_flavor()
+        mgr = manager.Manager()
+
+        for end in (
+            datetime(2030, 1, 2),
+            datetime(2030, 1, 1, 13, 59),
+            datetime(2030, 1, 1, 23, 58),
+        ):
+            reservation = models.Reservation(
+                flavor_id=flavor.id,
+                start=datetime(2030, 1, 1),
+                end=end,
+            )
+            with self.assertRaisesRegex(
+                exceptions.InvalidReservation,
+                "Reservation end time must be 23:59 UTC",
+            ):
+                mgr.create_reservation(self.context, reservation)
+        mock_worker.return_value.create_lease.assert_not_called()
+
+    @mock.patch("warre.common.blazar.BlazarClient")
+    def test_extend_reservation_invalid_end_time(self, mock_blazar):
+        flavor = self.create_flavor()
+        reservation = self.create_reservation(
+            status=models.Reservation.ACTIVE,
+            flavor_id=flavor.id,
+            start=datetime(2021, 1, 1),
+            end=datetime(2021, 1, 1, 23, 59),
+        )
+        reservation.lease_id = "foobar"
+
+        mgr = manager.Manager()
+        with self.assertRaisesRegex(
+            exceptions.InvalidReservation,
+            "Reservation end time must be 23:59 UTC",
+        ):
+            mgr.extend_reservation(
+                self.context, reservation, datetime(2021, 1, 3)
+            )
+        mock_blazar.return_value.update_lease.assert_not_called()
+        self.assertEqual(datetime(2021, 1, 1, 23, 59), reservation.end)
 
     @freeze_time("2029-12-01")
     def test_create_reservation_zero_length(self):
@@ -485,7 +530,7 @@ class TestManager(base.TestCase):
         reservation = models.Reservation(
             flavor_id=flavor.id,
             start=datetime(2030, 1, 1, 11, 59),
-            end=datetime(2030, 1, 2),
+            end=datetime(2030, 1, 1, 23, 59),
         )
         mgr = manager.Manager()
 
@@ -504,7 +549,7 @@ class TestManager(base.TestCase):
         reservation = models.Reservation(
             flavor_id=flavor.id,
             start=datetime(2030, 1, 1),
-            end=datetime(2030, 1, 2),
+            end=datetime(2030, 1, 1, 23, 59),
             instance_count=3,
         )
         mgr = manager.Manager()
@@ -531,7 +576,7 @@ class TestManager(base.TestCase):
         reservation = models.Reservation(
             flavor_id=flavor.id,
             start=datetime(2030, 1, 2),
-            end=datetime(2030, 1, 4),
+            end=datetime(2030, 1, 3, 23, 59),
             instance_count=2,
         )
         with self.assertRaisesRegex(
@@ -542,7 +587,7 @@ class TestManager(base.TestCase):
         reservation = models.Reservation(
             flavor_id=flavor.id,
             start=datetime(2030, 1, 2),
-            end=datetime(2030, 1, 4),
+            end=datetime(2030, 1, 3, 23, 59),
             instance_count=1,
         )
         result = mgr.create_reservation(self.context, reservation)
@@ -572,7 +617,7 @@ class TestManager(base.TestCase):
             exceptions.InvalidReservation, "No capacity"
         ):
             mgr.extend_reservation(
-                self.context, reservation, datetime(2030, 1, 5)
+                self.context, reservation, datetime(2030, 1, 5, 23, 59)
             )
         mock_blazar.return_value.update_lease.assert_not_called()
 
@@ -1020,7 +1065,7 @@ class TestFlavorFreeSlots(base.TestCase):
         reservation = models.Reservation(
             flavor_id=self.two_slot_flavor.id,
             start=datetime(2030, 1, 1),
-            end=datetime(2030, 1, 3),
+            end=datetime(2030, 1, 2, 23, 59),
         )
         mgr = manager.Manager()
         result = mgr.create_reservation(self.context, reservation)
@@ -1046,7 +1091,7 @@ class TestCreateReservationMaintenanceWindow(base.TestCase):
         reservation = models.Reservation(
             flavor_id=self.flavor.id,
             start=datetime(2021, 1, 3),
-            end=datetime(2021, 1, 5),
+            end=datetime(2021, 1, 4, 23, 59),
         )
         mgr = manager.Manager()
 
@@ -1064,7 +1109,7 @@ class TestCreateReservationMaintenanceWindow(base.TestCase):
         reservation = models.Reservation(
             flavor_id=self.flavor.id,
             start=datetime(2021, 1, 1),
-            end=datetime(2021, 1, 7),
+            end=datetime(2021, 1, 6, 23, 59),
         )
         mgr = manager.Manager()
         result = mgr.create_reservation(self.context, reservation)
@@ -1079,7 +1124,7 @@ class TestCreateReservationMaintenanceWindow(base.TestCase):
         reservation = models.Reservation(
             flavor_id=self.flavor.id,
             start=datetime(2021, 3, 1),
-            end=datetime(2021, 3, 7),
+            end=datetime(2021, 3, 6, 23, 59),
         )
         mgr = manager.Manager()
         result = mgr.create_reservation(self.context, reservation)
@@ -1097,7 +1142,7 @@ class TestCreateReservationMaintenanceWindow(base.TestCase):
         reservation = models.Reservation(
             flavor_id=self.flavor.id,
             start=datetime(2021, 1, 5),
-            end=datetime(2021, 1, 10),
+            end=datetime(2021, 1, 9, 23, 59),
         )
         mgr = manager.Manager()
         result = mgr.create_reservation(self.context, reservation)
@@ -1112,7 +1157,7 @@ class TestCreateReservationMaintenanceWindow(base.TestCase):
         reservation = models.Reservation(
             flavor_id=self.flavor.id,
             start=datetime(2021, 1, 3),
-            end=datetime(2021, 1, 5),
+            end=datetime(2021, 1, 4, 23, 59),
         )
         mgr = manager.Manager()
         result = mgr.create_reservation(
@@ -1139,7 +1184,7 @@ class TestCreateReservationMaintenanceWindow(base.TestCase):
         reservation = models.Reservation(
             flavor_id=self.flavor.id,
             start=datetime(2021, 1, 3),
-            end=datetime(2021, 1, 5),
+            end=datetime(2021, 1, 4, 23, 59),
         )
         mgr = manager.Manager()
         with self.assertRaisesRegex(

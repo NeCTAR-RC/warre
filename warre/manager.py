@@ -72,6 +72,10 @@ class Manager:
             raise exceptions.InvalidReservation(
                 "Reservation end time must be after the start time"
             )
+        if not utils.is_valid_end_time(reservation.end):
+            raise exceptions.InvalidReservation(
+                "Reservation end time must be 23:59 UTC"
+            )
 
         now = utils.utcnow().replace(second=0, microsecond=0)
         if reservation.start < now:
@@ -135,6 +139,11 @@ class Manager:
         if reservation.status != models.Reservation.ACTIVE:
             raise exceptions.InvalidReservation(
                 "Reservation must be in ACTIVE state"
+            )
+
+        if not utils.is_valid_end_time(new_end):
+            raise exceptions.InvalidReservation(
+                "Reservation end time must be 23:59 UTC"
             )
 
         now = utils.utcnow()

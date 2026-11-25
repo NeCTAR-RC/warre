@@ -14,6 +14,20 @@
 import datetime
 
 
+# The time of day in UTC at which each reservation must end.
+RESERVATION_END_TIME = datetime.time(23, 59)
+
+
+def is_valid_end_time(timestamp):
+    """Return True if a reservation can end at this time.
+
+    A reservation must end at 23:59 UTC. The timestamp must be a naive
+    UTC datetime truncated to the whole minute, as returned by
+    normalise_time().
+    """
+    return timestamp.time() == RESERVATION_END_TIME
+
+
 def normalise_time(timestamp):
     """Normalize time in arbitrary timezone to UTC naive object.
 
