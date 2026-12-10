@@ -1,0 +1,6 @@
+---
+features:
+  - |
+    Notification emails sent to users now include the Warre reservation
+    ID in the list of reservation details. This applies to the create,
+    start, before end and end emails.

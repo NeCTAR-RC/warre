@@ -41,6 +41,7 @@ class TestUserNotifierBase(base.TestCase):
             "create.tmpl",
             {"reservation": self.reservation, "user": mock.Mock()},
         )
+        self.assertIn(f"Reservation ID: {self.reservation.id}", template)
         self.assertIn("2021-02-01 00:00:00", template)
         self.assertIn("2021-03-01 00:00:00", template)
         self.assertIn(
